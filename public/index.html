@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Karaokê — Pedir música</title>
+<style>
+  :root { --bg:#12101a; --card:#1e1a2b; --line:#2f2942; --txt:#f2eefb; --mute:#9d94b8; --acc:#ff4f8b; --acc2:#ffb347; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:16px 16px 48px; }
+  h1 { font-size:22px; margin:4px 0 16px; }
+  h1 span { color:var(--acc); }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); margin:24px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  input[type=text] { width:100%; padding:14px; border-radius:10px; border:1px solid var(--line); background:#0f0d16; color:var(--txt); font-size:17px; }
+  button { font:inherit; border:0; border-radius:10px; padding:13px 16px; cursor:pointer; }
+  .prim { background:var(--acc); color:#fff; font-weight:600; width:100%; margin-top:10px; }
+  .sec { background:transparent; color:var(--mute); border:1px solid var(--line); width:100%; margin-top:8px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .chk { display:flex; gap:8px; align-items:center; color:var(--mute); font-size:14px; margin-top:10px; }
+  .res { display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; border:1px solid var(--line); margin-top:8px; background:#16131f; text-align:left; width:100%; color:var(--txt); }
+  .res img { width:96px; height:54px; object-fit:cover; border-radius:6px; background:#000; flex:none; }
+  .res b { display:block; font-size:14px; font-weight:600; }
+  .res small { color:var(--mute); }
+  .msg { margin-top:10px; font-size:14px; color:var(--acc2); min-height:1em; }
+  ol { list-style:none; padding:0; margin:0; }
+  li.item { display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  li.item:last-child { border-bottom:0; }
+  .pos { width:26px; height:26px; border-radius:50%; background:var(--line); display:grid; place-items:center; font-size:13px; flex:none; }
+  .mine .pos { background:var(--acc); }
+  .item .t { flex:1; min-width:0; }
+  .item .t b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; font-size:15px; }
+  .item .t small { color:var(--mute); }
+  .x { background:transparent; color:var(--mute); padding:6px 10px; border:1px solid var(--line); }
+  .agora { border-color:var(--acc); }
+  .tag { font-size:12px; color:var(--acc2); }
+  .vez { font-size:15px; margin-top:6px; color:var(--acc2); }
+  .oculto { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎤 Karaokê <span>dos amigos</span></h1>
+
+  <!-- Entrada -->
+  <section id="telaNome" class="card oculto">
+    <label for="nome">Como você quer aparecer na tela?</label>
+    <input id="nome" type="text" maxlength="24" placeholder="Seu nome" autocomplete="nickname" style="margin-top:8px">
+    <button class="prim" id="btnEntrar">Entrar</button>
+    <div class="msg" id="msgNome"></div>
+  </section>
+
+  <!-- Pedir música -->
+  <section id="telaPedir" class="oculto">
+    <div class="row" style="justify-content:space-between">
+      <div>Olá, <b id="meuNome"></b></div>
+      <button class="x" id="btnTrocarNome">trocar nome</button>
+    </div>
+    <div id="minhaVez" class="vez"></div>
+
+    <h2>Pedir música</h2>
+    <div class="card">
+      <input id="busca" type="text" maxlength="120" placeholder="Música e artista, ou cole um link do YouTube" enterkeyhint="search">
+      <label class="chk"><input type="checkbox" id="soKaraoke" checked> Procurar versão karaokê</label>
+      <button class="prim" id="btnBuscar">Buscar</button>
+      <button class="sec" id="btnSoNome">Mandar só o nome (escolhe na TV)</button>
+      <div class="msg" id="msgBusca"></div>
+      <div id="resultados"></div>
+    </div>
+
+    <h2>Tocando agora</h2>
+    <div class="card" id="agora"><small style="color:var(--mute)">Nada tocando.</small></div>
+
+    <h2>Próximas</h2>
+    <div class="card"><ol id="fila"></ol></div>
+  </section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var socket = io();
+  var eu = null;
+  var ultimoEstado = { fila: [], atual: null };
+
+  function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function ler(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  function mostrar(tela) {
+    $("telaNome").classList.toggle("oculto", tela !== "nome");
+    $("telaPedir").classList.toggle("oculto", tela !== "pedir");
+  }
+
+  function entrar(nome) {
+    socket.emit("entrar", { token: ler("karaoke_token"), nome: nome }, function (r) {
+      if (!r || r.erro) { $("msgNome").textContent = r ? r.erro : "Erro"; mostrar("nome"); return; }
+      eu = r;
+      guardar("karaoke_token", r.token);
+      guardar("karaoke_nome", r.nome);
+      $("meuNome").textContent = r.nome;
+      mostrar("pedir");
+      desenhar(ultimoEstado);
+    });
+  }
+
+  // Reconecta sozinho (ex.: celular bloqueou a tela)
+  socket.on("connect", function () {
+    if (ler("karaoke_token")) entrar(ler("karaoke_nome") || ""); else mostrar("nome");
+  });
+
+  $("btnEntrar").onclick = function () { entrar($("nome").value); };
+  $("nome").onkeydown = function (e) { if (e.key === "Enter") entrar($("nome").value); };
+  $("btnTrocarNome").onclick = function () {
+    $("nome").value = eu ? eu.nome : "";
+    mostrar("nome");
+  };
+
+  // ---------- Busca ----------
+  function termo() {
+    var t = $("busca").value.trim();
+    if (!t) return "";
+    var ehLink = /youtu\.?be/.test(t);
+    return ($("soKaraoke").checked && !ehLink && !/karaok/i.test(t)) ? t + " karaoke" : t;
+  }
+
+  function buscar() {
+    var t = termo();
+    if (!t) { $("msgBusca").textContent = "Digite o nome da música."; return; }
+    $("msgBusca").textContent = "Buscando…";
+    $("resultados").innerHTML = "";
+    fetch("/api/search?q=" + encodeURIComponent(t))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.erro) { $("msgBusca").textContent = j.erro; return; }
+        if (!j.resultados.length) { $("msgBusca").textContent = "Nada encontrado. Tente com o nome do artista."; return; }
+        $("msgBusca").textContent = "Toque no vídeo certo:";
+        j.resultados.forEach(function (v) {
+          var b = document.createElement("button");
+          b.className = "res";
+          var img = document.createElement("img");
+          if (v.thumb) img.src = v.thumb;
+          img.alt = "";
+          var d = document.createElement("div");
+          var tt = document.createElement("b"); tt.textContent = v.titulo;
+          var cc = document.createElement("small"); cc.textContent = v.canal;
+          d.appendChild(tt); d.appendChild(cc);
+          b.appendChild(img); b.appendChild(d);
+          b.onclick = function () { adicionar($("busca").value.trim(), v); };
+          $("resultados").appendChild(b);
+        });
+      })
+      .catch(function () { $("msgBusca").textContent = "Sem conexão com o servidor."; });
+  }
+
+  function adicionar(busca, video) {
+    socket.emit("adicionar", { busca: busca, video: video || null }, function (r) {
+      if (r && r.erro) { $("msgBusca").textContent = r.erro; return; }
+      $("msgBusca").textContent = "✅ Adicionada à fila!";
+      $("busca").value = "";
+      $("resultados").innerHTML = "";
+    });
+  }
+
+  $("btnBuscar").onclick = buscar;
+  $("busca").onkeydown = function (e) { if (e.key === "Enter") buscar(); };
+  $("btnSoNome").onclick = function () {
+    var t = termo();
+    if (!t) { $("msgBusca").textContent = "Digite o nome da música."; return; }
+    adicionar(t, null);
+  };
+
+  // ---------- Fila ----------
+  function linha(e, pos, agora) {
+    var li = document.createElement("li");
+    li.className = "item" + (eu && e.singerId === eu.id ? " mine" : "");
+    var p = document.createElement("div"); p.className = "pos"; p.textContent = agora ? "▶" : pos;
+    var t = document.createElement("div"); t.className = "t";
+    var b = document.createElement("b"); b.textContent = e.video ? e.video.titulo : e.busca;
+    var s = document.createElement("small"); s.textContent = e.nome + (e.video ? "" : " · escolhe na TV");
+    t.appendChild(b); t.appendChild(s);
+    li.appendChild(p); li.appendChild(t);
+    if (!agora && eu && e.singerId === eu.id) {
+      var x = document.createElement("button"); x.className = "x"; x.textContent = "tirar";
+      x.onclick = function () { socket.emit("remover", { id: e.id }); };
+      li.appendChild(x);
+    }
+    return li;
+  }
+
+  function desenhar(st) {
+    ultimoEstado = st;
+    var ag = $("agora"); ag.innerHTML = "";
+    if (st.atual) { var ol = document.createElement("ol"); ol.appendChild(linha(st.atual, 0, true)); ag.appendChild(ol); }
+    else { var sm = document.createElement("small"); sm.style.color = "var(--mute)"; sm.textContent = "Nada tocando."; ag.appendChild(sm); }
+
+    var f = $("fila"); f.innerHTML = "";
+    if (!st.fila.length) { var v = document.createElement("small"); v.style.color = "var(--mute)"; v.textContent = "Fila vazia. Peça a primeira!"; f.appendChild(v); }
+    st.fila.forEach(function (e, i) { f.appendChild(linha(e, i + 1, false)); });
+
+    var vez = "";
+    if (eu) {
+      if (st.atual && st.atual.singerId === eu.id) vez = "🎤 É a sua vez! Pegue o microfone.";
+      else {
+        var idx = -1;
+        for (var i = 0; i < st.fila.length; i++) if (st.fila[i].singerId === eu.id) { idx = i; break; }
+        if (idx === 0) vez = "Você é o próximo! Prepare-se.";
+        else if (idx > 0) vez = "Faltam " + idx + " música" + (idx > 1 ? "s" : "") + " para a sua vez.";
+      }
+    }
+    $("minhaVez").textContent = vez;
+  }
+
+  socket.on("estado", desenhar);
+})();
+</script>
+</body>
+</html>

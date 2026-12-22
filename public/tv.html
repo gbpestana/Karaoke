@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaokê — TV</title>
+<style>
+  :root { --bg:#0b0a10; --side:#16131f; --line:#2f2942; --txt:#f2eefb; --mute:#9d94b8; --acc:#ff4f8b; --acc2:#ffb347; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; cursor:none; }
+  #app { display:grid; grid-template-columns: 1fr 26vw; height:100vh; }
+  #palco { position:relative; background:#000; }
+  #player, #player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .tela { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4vh 4vw; background:radial-gradient(circle at 30% 20%, #2a1636, #0b0a10 70%); }
+  .tela h1 { font-size:6vh; margin:0 0 2vh; }
+  .tela p { font-size:3vh; color:var(--mute); margin:1vh 0; }
+  .grande { font-size:9vh !important; font-weight:800; color:var(--acc) !important; margin:1vh 0 !important; }
+  .musica { font-size:4vh !important; color:var(--txt) !important; }
+  .contagem { font-size:14vh; font-weight:800; color:var(--acc2); }
+  .qrGrande { width:32vh; height:32vh; background:#fff; border-radius:2vh; padding:1.5vh; margin:2vh 0; }
+  .opcoes { width:min(90%, 1100px); margin-top:2vh; text-align:left; }
+  .op { display:flex; gap:2vw; align-items:center; padding:1.4vh 1.4vw; border-radius:1.4vh; border:0.4vh solid transparent; margin-bottom:1vh; background:#1b1726; }
+  .op img { width:16vh; height:9vh; object-fit:cover; border-radius:0.8vh; background:#000; flex:none; }
+  .op b { display:block; font-size:2.8vh; }
+  .op small { font-size:2.2vh; color:var(--mute); }
+  .op.sel { border-color:var(--acc); background:#2a1d33; }
+  .dica { font-size:2.2vh !important; margin-top:2vh !important; }
+
+  #lateral { background:var(--side); border-left:1px solid var(--line); display:flex; flex-direction:column; padding:2.5vh 1.5vw; min-width:0; }
+  #lateral h2 { font-size:1.9vh; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); margin:0 0 1.2vh; }
+  #cantandoAgora { margin-bottom:3vh; }
+  #cantandoAgora .n { font-size:3.6vh; font-weight:800; color:var(--acc); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cantandoAgora .m { font-size:2.2vh; color:var(--mute); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #proximas { list-style:none; padding:0; margin:0; flex:1; overflow:hidden; }
+  #proximas li { display:flex; gap:1vw; padding:1.2vh 0; border-bottom:1px solid var(--line); }
+  #proximas .p { font-size:2.4vh; color:var(--mute); width:3vh; flex:none; }
+  #proximas .t { min-width:0; }
+  #proximas .n { font-size:2.5vh; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #proximas .m { font-size:1.9vh; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #proximas li:first-child .n { color:var(--acc2); }
+  #vazia { font-size:2.2vh; color:var(--mute); }
+  #qrBox { display:flex; gap:1vw; align-items:center; border-top:1px solid var(--line); padding-top:2vh; }
+  #qrBox img { width:13vh; height:13vh; background:#fff; padding:0.8vh; border-radius:1vh; flex:none; }
+  #qrBox div { font-size:1.9vh; color:var(--mute); word-break:break-all; }
+  #qrBox b { display:block; color:var(--txt); font-size:2.2vh; margin-bottom:0.6vh; }
+
+  #aviso { position:absolute; left:50%; bottom:5vh; transform:translateX(-50%); background:rgba(0,0,0,.85); border:1px solid var(--line); padding:1.6vh 2.4vw; border-radius:1.4vh; font-size:2.6vh; z-index:20; }
+  .oculto { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="palco">
+    <div id="player"></div>
+
+    <div id="telaInicio" class="tela">
+      <h1>🎤 Karaokê dos amigos</h1>
+      <img class="qrGrande" src="/api/qr" alt="QR code">
+      <p>Escaneie com o celular para pedir músicas</p>
+      <p class="grande" style="font-size:5vh !important">Aperte OK no controle para começar</p>
+    </div>
+
+    <div id="telaEspera" class="tela oculto">
+      <h1>Fila vazia</h1>
+      <img class="qrGrande" src="/api/qr" alt="QR code">
+      <p>Escaneie e peça a próxima música!</p>
+    </div>
+
+    <div id="telaChamada" class="tela oculto">
+      <p>Agora é a vez de</p>
+      <p class="grande" id="chNome"></p>
+      <p class="musica" id="chMusica"></p>
+      <div class="contagem" id="chContagem"></div>
+      <p class="dica">OK começa já · ➡ pula esta música</p>
+    </div>
+
+    <div id="telaEscolha" class="tela oculto">
+      <p id="esNome" style="color:var(--acc);font-weight:700;font-size:3.4vh"></p>
+      <p>Escolha o vídeo de <b id="esBusca" style="color:var(--txt)"></b></p>
+      <div class="opcoes" id="esOpcoes"></div>
+      <p class="dica" id="esDica">⬆⬇ escolhe · OK confirma · ➡ pula a música</p>
+    </div>
+
+    <div id="aviso" class="oculto"></div>
+  </div>
+
+  <aside id="lateral">
+    <div id="cantandoAgora">
+      <h2>Cantando agora</h2>
+      <div class="n" id="laNome">—</div>
+      <div class="m" id="laMusica"></div>
+    </div>
+    <h2>Próximas</h2>
+    <ol id="proximas"></ol>
+    <div id="vazia" class="oculto">Ninguém na fila ainda.</div>
+    <div id="qrBox">
+      <img src="/api/qr" alt="QR code">
+      <div><b>Peça sua música</b><span id="urlTexto"></span></div>
+    </div>
+  </aside>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var socket = io();
+  var estado = { fila: [], atual: null };
+  var modo = "inicio";           // inicio | espera | chamada | escolha | tocando
+  var player = null, playerPronto = false;
+  var atual = null;              // entrada em andamento
+  var timer = null;
+  var opcoes = [], sel = 0;
+  var pedindoProxima = false;
+  var confirmarPulo = false;
+
+  fetch("/api/url").then(function (r) { return r.json(); }).then(function (j) {
+    $("urlTexto").textContent = j.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  });
+
+  // ---------- Telas ----------
+  function tela(nome) {
+    modo = nome;
+    ["Inicio", "Espera", "Chamada", "Escolha"].forEach(function (t) {
+      $("tela" + t).classList.toggle("oculto", nome !== t.toLowerCase());
+    });
+  }
+
+  function aviso(txt, ms) {
+    var a = $("aviso");
+    a.textContent = txt;
+    a.classList.remove("oculto");
+    clearTimeout(aviso._t);
+    if (ms) aviso._t = setTimeout(function () { a.classList.add("oculto"); }, ms);
+  }
+  function semAviso() { $("aviso").classList.add("oculto"); }
+
+  function limparTimer() { clearInterval(timer); clearTimeout(timer); timer = null; }
+
+  // ---------- Lateral ----------
+  function desenharLateral() {
+    var ag = estado.atual;
+    $("laNome").textContent = ag ? ag.nome : "—";
+    $("laMusica").textContent = ag ? (ag.video ? ag.video.titulo : ag.busca) : "";
+    var ol = $("proximas"); ol.innerHTML = "";
+    estado.fila.slice(0, 8).forEach(function (e, i) {
+      var li = document.createElement("li");
+      var p = document.createElement("div"); p.className = "p"; p.textContent = (i + 1) + ".";
+      var t = document.createElement("div"); t.className = "t";
+      var n = document.createElement("div"); n.className = "n"; n.textContent = e.nome;
+      var m = document.createElement("div"); m.className = "m"; m.textContent = e.video ? e.video.titulo : e.busca;
+      t.appendChild(n); t.appendChild(m); li.appendChild(p); li.appendChild(t); ol.appendChild(li);
+    });
+    if (estado.fila.length > 8) {
+      var mais = document.createElement("li");
+      mais.innerHTML = '<div class="m"></div>';
+      mais.firstChild.textContent = "+ " + (estado.fila.length - 8) + " na fila";
+      ol.appendChild(mais);
+    }
+    $("vazia").classList.toggle("oculto", estado.fila.length > 0);
+  }
+
+  socket.on("connect", function () { socket.emit("tv:ola"); });
+  socket.on("estado", function (st) {
+    estado = st;
+    desenharLateral();
+    if (modo === "espera" && st.fila.length) proxima();
+  });
+
+  // ---------- Fluxo ----------
+  function comecar() {
+    // Se a TV recarregou no meio de uma música, retoma a que estava.
+    if (estado.atual) chamada(estado.atual); else proxima();
+  }
+
+  function proxima() {
+    if (pedindoProxima) return;
+    pedindoProxima = true;
+    limparTimer();
+    socket.emit("tv:proxima", null, function (e) {
+      pedindoProxima = false;
+      if (!e) { atual = null; pararVideo(); tela("espera"); return; }
+      chamada(e);
+    });
+  }
+
+  function terminou() {
+    limparTimer();
+    pararVideo();
+    socket.emit("tv:terminou");
+    atual = null;
+    proxima();
+  }
+
+  function chamada(e) {
+    atual = e;
+    pararVideo();
+    tela("chamada");
+    $("chNome").textContent = e.nome;
+    $("chMusica").textContent = e.video ? e.video.titulo : e.busca;
+    var n = 7;
+    $("chContagem").textContent = n;
+    limparTimer();
+    timer = setInterval(function () {
+      n--;
+      $("chContagem").textContent = n;
+      if (n <= 0) { limparTimer(); depoisDaChamada(); }
+    }, 1000);
+  }
+
+  function depoisDaChamada() {
+    if (atual.video) tocar(atual.video); else escolher(atual);
+  }
+
+  function escolher(e) {
+    tela("escolha");
+    $("esNome").textContent = e.nome;
+    $("esBusca").textContent = e.busca;
+    $("esOpcoes").innerHTML = "";
+    $("esDica").textContent = "Buscando…";
+    opcoes = []; sel = 0;
+    fetch("/api/search?q=" + encodeURIComponent(e.busca))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (modo !== "escolha" || atual !== e) return;
+        if (j.erro || !j.resultados || !j.resultados.length) {
+          aviso((j.erro || "Nada encontrado para essa música.") + " Pulando…", 4000);
+          timer = setTimeout(terminou, 4000);
+          return;
+        }
+        opcoes = j.resultados.slice(0, 5);
+        desenharOpcoes();
+        var s = 15;
+        $("esDica").textContent = "⬆⬇ escolhe · OK confirma · ➡ pula · começa sozinho em " + s + "s";
+        timer = setInterval(function () {
+          s--;
+          $("esDica").textContent = "⬆⬇ escolhe · OK confirma · ➡ pula · começa sozinho em " + s + "s";
+          if (s <= 0) confirmarEscolha();
+        }, 1000);
+      })
+      .catch(function () { aviso("Sem conexão com o servidor. Pulando…", 4000); timer = setTimeout(terminou, 4000); });
+  }
+
+  function desenharOpcoes() {
+    var box = $("esOpcoes"); box.innerHTML = "";
+    opcoes.forEach(function (v, i) {
+      var d = document.createElement("div");
+      d.className = "op" + (i === sel ? " sel" : "");
+      var img = document.createElement("img"); if (v.thumb) img.src = v.thumb; img.alt = "";
+      var t = document.createElement("div");
+      var b = document.createElement("b"); b.textContent = v.titulo;
+      var s = document.createElement("small"); s.textContent = v.canal;
+      t.appendChild(b); t.appendChild(s); d.appendChild(img); d.appendChild(t); box.appendChild(d);
+    });
+  }
+
+  function confirmarEscolha() {
+    limparTimer();
+    var v = opcoes[sel];
+    if (!v) return;
+    atual.video = v;
+    socket.emit("tv:escolheu", { video: v });
+    tocar(v);
+  }
+
+  // ---------- YouTube ----------
+  window.onYouTubeIframeAPIReady = function () {
+    player = new YT.Player("player", {
+      width: "100%", height: "100%",
+      playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1 },
+      events: {
+        onReady: function () { playerPronto = true; },
+        onStateChange: function (ev) { if (ev.data === YT.PlayerState.ENDED && modo === "tocando") terminou(); },
+        onError: function () {
+          if (modo !== "tocando") return;
+          aviso("Esse vídeo não pode tocar fora do YouTube. Pulando…", 4000);
+          limparTimer();
+          timer = setTimeout(terminou, 3000);
+        }
+      }
+    });
+  };
+  var tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+
+  function tocar(v) {
+    tela("tocando");
+    semAviso();
+    if (!playerPronto) { aviso("Carregando o player…"); setTimeout(function () { if (modo === "tocando") tocar(v); }, 1000); return; }
+    player.loadVideoById(v.id);
+  }
+
+  function pararVideo() { if (playerPronto) { try { player.stopVideo(); } catch (e) {} } }
+
+  function pausarOuTocar() {
+    if (!playerPronto) return;
+    var s = player.getPlayerState();
+    if (s === YT.PlayerState.PLAYING) { player.pauseVideo(); aviso("⏸ Pausado — OK para continuar"); }
+    else { player.playVideo(); semAviso(); }
+  }
+
+  // ---------- Controle remoto ----------
+  // No navegador do Fire TV, o direcional chega como setas e o botão central como Enter.
+  function tecla(e) {
+    var k = e.key, c = e.keyCode;
+    if (k === "Enter" || c === 13 || c === 23) return "ok";
+    if (k === "ArrowUp" || c === 38) return "cima";
+    if (k === "ArrowDown" || c === 40) return "baixo";
+    if (k === "ArrowRight" || c === 39) return "direita";
+    if (k === "ArrowLeft" || c === 37) return "esquerda";
+    if (k === "MediaPlayPause" || c === 179 || k === " ") return "playpause";
+    if (k === "MediaFastForward" || k === "MediaTrackNext" || c === 228 || c === 176) return "pular";
+    return null;
+  }
+
+  document.addEventListener("keydown", function (e) {
+    var t = tecla(e);
+    if (!t) return;
+    e.preventDefault();
+
+    if (modo === "inicio") {
+      if (t === "ok" || t === "playpause") {
+        // Este primeiro clique libera o som automático do navegador.
+        if (playerPronto) { try { player.mute(); player.unMute(); } catch (x) {} }
+        comecar();
+      }
+      return;
+    }
+
+    if (modo === "chamada") {
+      if (t === "ok") { limparTimer(); depoisDaChamada(); }
+      else if (t === "direita" || t === "pular") { aviso("Música pulada", 2000); terminou(); }
+      return;
+    }
+
+    if (modo === "escolha") {
+      if (!opcoes.length) return;
+      if (t === "cima") { sel = (sel - 1 + opcoes.length) % opcoes.length; desenharOpcoes(); }
+      else if (t === "baixo") { sel = (sel + 1) % opcoes.length; desenharOpcoes(); }
+      else if (t === "ok") confirmarEscolha();
+      else if (t === "direita" || t === "pular") { aviso("Música pulada", 2000); terminou(); }
+      return;
+    }
+
+    if (modo === "tocando") {
+      if (confirmarPulo) {
+        confirmarPulo = false;
+        if (t === "ok" || t === "direita" || t === "pular") { aviso("Música pulada", 2000); terminou(); }
+        else semAviso();
+        return;
+      }
+      if (t === "ok" || t === "playpause") pausarOuTocar();
+      else if (t === "direita" || t === "pular") { confirmarPulo = true; aviso("Pular esta música? OK confirma · outra tecla cancela"); }
+      return;
+    }
+  });
+})();
+</script>
+</body>
+</html>
