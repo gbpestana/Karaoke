@@ -15,6 +15,13 @@ Cada amigo entra pelo QR code no celular e pede a música.
 - **Limite por pessoa:** até 5 músicas na fila ao mesmo tempo, e cada um só tira as próprias.
 - **Antes de cada música:** a TV mostra "Agora é a vez de FULANO" com contagem de 7 s.
 
+### Nota e ranking
+
+- Enquanto a música toca, aparece no celular de todo mundo, menos no de quem está cantando, um controle de **0 a 100**. Dá para mudar a nota até a música acabar.
+- No fim da música, a TV mostra a média dos votos com uma frase divertida e, logo depois, o **ranking da noite** (média de cada cantor).
+- Música pulada fica sem nota. Ninguém vota em si mesmo.
+- O ranking também aparece no celular e zera quando o servidor reinicia.
+
 ### Controle do Fire Stick
 
 | Momento | OK (centro) | ➡ Direita | ⬆ ⬇ |

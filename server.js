@@ -24,6 +24,8 @@ const cantores = new Map(); // token -> { id, nome }
 const enviadas = new Map(); // singerId -> quantas músicas já mandou (define a "rodada")
 let fila = []; // { id, singerId, busca, video|null, rodada, criadoEm }
 let atual = null; // entrada que está tocando/escolhendo na TV
+let votos = new Map(); // singerId de quem votou -> nota (0 a 100), da música atual
+const notas = new Map(); // singerId -> [médias de cada música cantada]
 
 function nomeDe(singerId) {
   for (const c of cantores.values()) if (c.id === singerId) return c.nome;
@@ -39,8 +41,18 @@ function publico(e) {
   return e && { id: e.id, singerId: e.singerId, nome: nomeDe(e.singerId), busca: e.busca, video: e.video };
 }
 
+function ranking() {
+  const lista = [];
+  for (const [singerId, ns] of notas) {
+    if (!ns.length) continue;
+    const media = Math.round(ns.reduce((a, b) => a + b, 0) / ns.length);
+    lista.push({ singerId, nome: nomeDe(singerId), media, musicas: ns.length, melhor: Math.max(...ns) });
+  }
+  return lista.sort((a, b) => b.media - a.media || b.melhor - a.melhor);
+}
+
 function estado() {
-  return { fila: fila.map(publico), atual: publico(atual), buscaAtiva: !!YT_KEY };
+  return { fila: fila.map(publico), atual: publico(atual), votos: votos.size, ranking: ranking(), buscaAtiva: !!YT_KEY };
 }
 
 function transmitir() {
@@ -190,6 +202,18 @@ io.on("connection", (socket) => {
     transmitir();
   });
 
+  // Nota de 0 a 100 para quem está cantando (dá para mudar enquanto a música toca)
+  socket.on("votar", ({ nota } = {}, responder) => {
+    if (!eu) return responder?.({ erro: "Entre com seu nome primeiro." });
+    if (!atual || !atual.video) return responder?.({ erro: "Nenhuma música tocando agora." });
+    if (atual.singerId === eu.id) return responder?.({ erro: "Não vale votar em você mesmo 😉" });
+    nota = Math.round(Number(nota));
+    if (!Number.isFinite(nota) || nota < 0 || nota > 100) return responder?.({ erro: "Nota de 0 a 100." });
+    votos.set(eu.id, nota);
+    responder?.({ ok: true, nota, entrada: atual.id });
+    transmitir();
+  });
+
   // ----- Comandos da TV -----
   socket.on("tv:ola", () => {
     socket.data.tv = true;
@@ -200,6 +224,7 @@ io.on("connection", (socket) => {
   socket.on("tv:proxima", (_, responder) => {
     if (!socket.data.tv) return;
     atual = fila.shift() || null;
+    votos = new Map();
     responder?.(publico(atual));
     transmitir();
   });
@@ -211,9 +236,20 @@ io.on("connection", (socket) => {
     transmitir();
   });
 
-  socket.on("tv:terminou", () => {
+  // Música acabou. Se foi pulada, fica sem nota.
+  socket.on("tv:terminou", ({ pulou } = {}, responder) => {
     if (!socket.data.tv) return;
+    let resultado = null;
+    if (atual && !pulou && votos.size) {
+      const lista = [...votos.values()];
+      const media = Math.round(lista.reduce((a, b) => a + b, 0) / lista.length);
+      if (!notas.has(atual.singerId)) notas.set(atual.singerId, []);
+      notas.get(atual.singerId).push(media);
+      resultado = { nome: nomeDe(atual.singerId), musica: atual.video ? atual.video.titulo : atual.busca, media, votos: lista.length };
+    }
     atual = null;
+    votos = new Map();
+    responder?.({ resultado, ranking: ranking() });
     transmitir();
   });
 });
