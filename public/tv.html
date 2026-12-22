@@ -8,7 +8,7 @@
   :root { --bg:#0b0a10; --side:#16131f; --line:#2f2942; --txt:#f2eefb; --mute:#9d94b8; --acc:#ff4f8b; --acc2:#ffb347; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; cursor:none; }
-  #app { display:grid; grid-template-columns: 1fr 26vw; height:100vh; }
+  #app { display:grid; grid-template-columns: 1fr 26vw; height:var(--h, 100vh); }
   #palco { position:relative; background:#000; }
   #player, #player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
   .tela { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4vh 4vw; background:radial-gradient(circle at 30% 20%, #2a1636, #0b0a10 70%); }
@@ -26,7 +26,7 @@
   .op.sel { border-color:var(--acc); background:#2a1d33; }
   .dica { font-size:2.2vh !important; margin-top:2vh !important; }
 
-  #lateral { background:var(--side); border-left:1px solid var(--line); display:flex; flex-direction:column; padding:2.5vh 1.5vw; min-width:0; }
+  #lateral { background:var(--side); border-left:1px solid var(--line); display:flex; flex-direction:column; padding:2.5vh 2vw 4vh 1.5vw; min-width:0; min-height:0; overflow:hidden; }
   #lateral h2 { font-size:1.9vh; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); margin:0 0 1.2vh; }
   #cantandoAgora { margin-bottom:3vh; }
   #cantandoAgora .n { font-size:3.6vh; font-weight:800; color:var(--acc); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -39,7 +39,7 @@
   #proximas .m { font-size:1.9vh; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #proximas li:first-child .n { color:var(--acc2); }
   #vazia { font-size:2.2vh; color:var(--mute); }
-  #qrBox { display:flex; gap:1vw; align-items:center; border-top:1px solid var(--line); padding-top:2vh; }
+  #qrBox { flex:none; display:flex; gap:1vw; align-items:center; border-top:1px solid var(--line); padding-top:2vh; }
   #qrBox img { width:13vh; height:13vh; background:#fff; padding:0.8vh; border-radius:1vh; flex:none; }
   #qrBox div { font-size:1.9vh; color:var(--mute); word-break:break-all; }
   #qrBox b { display:block; color:var(--txt); font-size:2.2vh; margin-bottom:0.6vh; }
@@ -104,6 +104,17 @@
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  function ajustarAltura() { document.documentElement.style.setProperty("--h", window.innerHeight + "px"); }
+  ajustarAltura();
+  window.addEventListener("resize", ajustarAltura);
+  function telaCheia() {
+    var el = document.documentElement;
+    var f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      try { var r = f.call(el); if (r && r.catch) r.catch(function () {}); } catch (x) {}
+    }
+    setTimeout(ajustarAltura, 500);
+  }
   var socket = io();
   var estado = { fila: [], atual: null };
   var modo = "inicio";           // inicio | espera | chamada | escolha | tocando
@@ -323,6 +334,7 @@
       if (t === "ok" || t === "playpause") {
         // Este primeiro clique libera o som automático do navegador.
         if (playerPronto) { try { player.mute(); player.unMute(); } catch (x) {} }
+        telaCheia();
         comecar();
       }
       return;
